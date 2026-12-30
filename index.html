@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sistem Sekolah</title>
+<meta name="theme-color" content="#14532d">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="konfig.js"></script>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;min-height:100vh;background:#f3f5f4;color:#13211f;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .atas{background:#14532d;color:#fff;padding:44px 20px 84px;text-align:center}
+  .atas img{width:88px;height:88px;object-fit:contain}
+  .atas h1{margin:12px 0 2px;font-size:25px;line-height:1.2;text-wrap:balance}
+  .atas p{margin:0;opacity:.85}
+  main{max-width:460px;margin:-52px auto 0;padding:0 16px 40px}
+  .p{display:flex;align-items:center;gap:15px;background:#fff;border-radius:16px;padding:18px;margin-bottom:12px;text-decoration:none;color:inherit;box-shadow:0 2px 10px rgba(16,40,28,.09)}
+  .p:focus-visible{outline:3px solid #facc15}
+  .i{width:52px;height:52px;border-radius:13px;display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
+  .i svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .p b{display:block;font-size:17.5px}
+  .p small{color:#5d6d69;font-size:14px;line-height:1.35;display:block}
+  .hide{display:none!important}
+  .kecil{padding:13px 18px}.kecil b{font-size:15.5px}
+  .pesan{background:#fff;border-radius:16px;padding:22px;text-align:center;box-shadow:0 2px 10px rgba(16,40,28,.09)}
+</style>
+</head>
+<body>
+<div class="atas"><img src="logo-256.png" alt="" id="logo"><h1 id="nama">Sistem Sekolah</h1><p id="sub">Pilih aplikasi</p></div>
+<main>
+  <div id="kosong" class="pesan hide"><b>Sekolah belum dipilih</b><br>Buka lewat tautan yang diberikan sekolah Anda.</div>
+  <div id="menu">
+    <a class="p" href="absensi.html"><span class="i" style="background:#16a34a"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12l3 3 5-6"/></svg></span><span><b id="jAbs">Absensi & Sholat</b><small id="dAbs">Scan kartu, izin/sakit, dan rekap kehadiran</small></span></a>
+    <a class="p" href="tahfidz/index.html" id="mTahfidz"><span class="i" style="background:#0f766e"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14"/></svg></span><span><b>Tahfidz</b><small>Setoran hafalan, target, dan rekap per kelas</small></span></a>
+    <a class="p kecil" href="kartu.html"><span><b>Cetak kartu QR</b><small>Khusus Admin, lebih mudah dari laptop</small></span></a>
+  </div>
+</main>
+<script>
+(function () {
+  var S = window.SEKOLAH, $ = function (i) { return document.getElementById(i); };
+  if (!S.api) { $('menu').classList.add('hide'); $('kosong').classList.remove('hide'); $('sub').textContent = ''; return; }
+  function pakai(j) {
+    $('nama').textContent = j.sekolah || S.nama; document.title = j.sekolah || S.nama;
+    var u = j.unit || {}, k = Object.keys(u), logo = (k.map(function (x) { return u[x].logo; }).filter(Boolean))[0];
+    if (logo) { $('logo').onerror = function () { this.onerror = null; this.src = 'logo-256.png'; }; $('logo').src = logo; }
+    if (j.modul) { $('mTahfidz').classList.toggle('hide', !j.modul.tahfidz); $('jAbs').textContent = j.modul.sholat ? 'Absensi & Sholat' : 'Absensi'; }
+  }
+  var c = null; try { c = JSON.parse(localStorage.getItem(S.awalan + 'depan')); } catch (e) {}
+  pakai(c || { sekolah: S.nama });
+  fetch(S.api).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) { pakai(j); try { localStorage.setItem(S.awalan + 'depan', JSON.stringify(j)); } catch (e) {} } }).catch(function () {});
+})();
+</script>
+</body>
+</html>

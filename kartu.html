@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cetak Kartu QR Siswa</title>
+<link rel="icon" href="favicon.png">
+<script src="konfig.js"></script>
+<script src="lib/qrcode.min.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eef1f5;color:#14212e}
+  .panel{max-width:900px;margin:20px auto;background:#fff;border-radius:14px;padding:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .panel h1{font-size:18px;margin:0 12px 0 0;width:100%}
+  input,select,button{font:inherit;padding:10px 12px;border-radius:10px;border:1.5px solid #dfe5ec}
+  button{background:#14532d;color:#fff;border:0;font-weight:700;cursor:pointer}
+  button.ghost{background:#eef2f6;color:#14212e}
+  #info{color:#6b7785;font-size:14px;width:100%}
+  #pages{display:flex;flex-direction:column;align-items:center;gap:16px;padding-bottom:40px}
+
+  .page{width:210mm;height:297mm;background:#fff;padding:8mm 16mm;display:grid;
+        grid-template-columns:85.6mm 85.6mm;grid-auto-rows:54mm;column-gap:6.8mm;row-gap:2mm;align-content:start;
+        box-shadow:0 2px 10px rgba(0,0,0,.12)}
+  .kartu{width:85.6mm;height:54mm;border:0.3mm dashed #b8c2cc;border-radius:3mm;overflow:hidden;display:flex;flex-direction:column;
+         -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .k-top{background:#14532d;color:#fff;padding:1.6mm 3mm;display:flex;justify-content:space-between;align-items:center;gap:2mm}
+  .k-brand{display:flex;align-items:center;gap:1.8mm;min-width:0}
+  .k-brand img{width:7.5mm;height:7.5mm;object-fit:contain;flex:none;background:#fff;border-radius:1.2mm;padding:.4mm}
+  .k-top b{font-size:3mm;letter-spacing:.15mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48mm}
+  .k-top span{font-size:2.3mm;background:#facc15;color:#14532d;border-radius:5mm;padding:.5mm 2mm;font-weight:800}
+  .k-body{flex:1;display:flex;align-items:center;gap:3mm;padding:2.5mm 3.5mm}
+  .k-data{flex:1;min-width:0}
+  .k-nama{font-size:3.9mm;font-weight:800;line-height:1.15;margin-bottom:1.5mm;word-break:break-word}
+  .k-row{font-size:2.8mm;color:#475569;margin:.6mm 0}
+  .k-row b{color:#14212e}
+  .k-qr{width:31mm;height:31mm;flex:none;display:flex;align-items:center;justify-content:center}
+  .k-qr img,.k-qr canvas{width:31mm!important;height:31mm!important}
+  .k-foot{font-size:2.2mm;color:#6b7785;text-align:center;padding:0 0 1.6mm}
+
+  @page{size:A4;margin:0}
+  @media print{
+    body{background:#fff}
+    .panel{display:none}
+    #pages{gap:0;padding:0}
+    .page{box-shadow:none;page-break-after:always;break-after:page}
+  }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <h1 style="display:flex;align-items:center;gap:10px"><img src="logo-256.png" alt="" style="width:40px;height:40px;object-fit:contain">Cetak Kartu QR Siswa</h1>
+    <input id="pin" type="password" inputmode="numeric" placeholder="PIN admin">
+    <button id="muat">Muat data</button>
+    <select id="unit" disabled><option value="">Semua unit</option></select>
+    <select id="kelas" disabled><option value="">Semua kelas</option></select>
+    <input id="cari" placeholder="Filter nama/NIS (opsional)" disabled>
+    <button id="cetak" class="ghost" disabled>🖨 Cetak</button>
+    <div id="info">🔑 Halaman ini <b>khusus Admin</b>. Masukkan PIN Admin lalu tekan "Muat data". Cetak di kertas A4, skala 100%, tanpa margin tambahan.</div>
+  </div>
+  <div id="pages"></div>
+
+<script>
+const API = window.SEKOLAH.api, LSP = window.SEKOLAH.awalan;
+const $ = id => document.getElementById(id);
+let DATA = { sekolah: '', siswa: [] };
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+async function muat() {
+  $('info').textContent = 'Memuat…';
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'siswa', pin: $('pin').value.trim(), peran: 'admin', perangkatId: perangkatId() }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.code === 'PIN' ? 'PIN Admin salah. Halaman cetak kartu khusus Admin — guru tidak bisa membukanya.' : j.error);
+    DATA = j;
+    $('unit').innerHTML = '<option value="">Semua unit</option>' + Object.keys(DATA.unit).map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
+    ['unit', 'kelas', 'cari', 'cetak'].forEach(id => $(id).disabled = false);
+    isiKelas(); render();
+  } catch (e) { $('info').textContent = '⛔ ' + e.message; $('pages').innerHTML = ''; }
+}
+function perangkatId() {
+  let d = ''; try { d = JSON.parse(localStorage.getItem(LSP + 'aq_dev') || '""'); } catch (e) {}
+  if (!d) { d = 'D' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); try { localStorage.setItem(LSP + 'aq_dev', JSON.stringify(d)); } catch (e) {} }
+  return d;
+}
+
+function isiKelas() {
+  const u = $('unit').value;
+  const kelas = [...new Set(DATA.siswa.filter(s => !u || s.unit === u).map(s => s.unit + '|' + s.kelas))]
+    .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+  $('kelas').innerHTML = '<option value="">Semua kelas</option>' + kelas.map(k => `<option value="${esc(k)}">${esc(k.replace('|', ' · '))}</option>`).join('');
+}
+function unitInfo(u) {
+  const x = (DATA.unit || {})[u] || {};
+  return { nama: x.nama || DATA.sekolah, logo: x.logo || 'logo-256.png' };
+}
+function render() {
+  const u = $('unit').value, k = $('kelas').value, q = $('cari').value.trim().toLowerCase();
+  const list = DATA.siswa
+    .filter(s => (!u || s.unit === u) && (!k || s.unit + '|' + s.kelas === k) && (!q || s.nama.toLowerCase().includes(q) || s.nis.toLowerCase().includes(q)))
+    .sort((a, b) => a.unit.localeCompare(b.unit) || a.kelas.localeCompare(b.kelas, 'id', { numeric: true }) || a.nama.localeCompare(b.nama));
+  const wrap = $('pages'); wrap.innerHTML = '';
+  for (let i = 0; i < list.length; i += 10) {
+    const page = document.createElement('div'); page.className = 'page';
+    list.slice(i, i + 10).forEach(s => {
+      const info = unitInfo(s.unit);
+      const el = document.createElement('div'); el.className = 'kartu';
+      el.innerHTML = `<div class="k-top"><div class="k-brand"><img src="${esc(info.logo)}" alt=""><b>${esc(info.nama)}</b></div><span>KARTU ABSENSI</span></div>
+        <div class="k-body"><div class="k-data"><div class="k-nama">${esc(s.nama)}</div>
+        <div class="k-row">Kelas: <b>${esc(s.kelas)}</b></div><div class="k-row">NIS: <b>${esc(s.nis)}</b></div></div>
+        <div class="k-qr"></div></div><div class="k-foot">Tunjukkan kartu ini saat datang & pulang sekolah</div>`;
+      new QRCode(el.querySelector('.k-qr'), { text: s.token, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M });
+      page.appendChild(el);
+    });
+    wrap.appendChild(page);
+  }
+  $('info').textContent = `${list.length} kartu · ${Math.ceil(list.length / 10)} halaman A4 (10 kartu/halaman, ukuran KTP 85,6×54 mm).`;
+}
+
+$('muat').onclick = muat;
+$('pin').addEventListener('keydown', e => { if (e.key === 'Enter') muat(); });
+$('unit').onchange = () => { isiKelas(); render(); }; $('kelas').onchange = render; $('cari').oninput = render;
+$('cetak').onclick = () => window.print();
+// sudah masuk sebagai Admin di website (≤30 menit lalu)? langsung muat
+(function () {
+  try {
+    const a = JSON.parse(localStorage.getItem(LSP + 'aq_auth') || 'null'), act = Number(JSON.parse(localStorage.getItem(LSP + 'aq_act') || '0'));
+    if (a && a.peran === 'admin' && a.pin && Date.now() - act < 30 * 60 * 1000) { $('pin').value = a.pin; muat(); }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
